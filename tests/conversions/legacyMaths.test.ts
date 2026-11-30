@@ -45,7 +45,6 @@ describe("legacy mathematical expressions", () => {
     "abs(d6-7)",
     "ceil(d6/2)",
     "floor(d6/2)",
-    "round(-2.5)+d6",
     "cos(d6)",
     "sin(d6)",
     "tan(d6)",
@@ -120,6 +119,27 @@ describe("legacy mathematical expressions", () => {
     if (data.type !== "roll") throw new Error("Expected roll");
     const restored = pools(Roll.import(data).result);
     expect(restored.map((pool) => pool.die.max)).toEqual([6, 8]);
+  });
+
+  it("does not treat unavailable reconstructed bounds as zero", () => {
+    const source = legacyRoll("d6^2");
+    expect(() => fromLegacy({ ...source, averageTotal: null }, 1)).toThrow(
+      /Cannot recover a non-finite legacy statistic from null/,
+    );
+  });
+
+  it("reports legacy rounding differences instead of silently changing totals", () => {
+    const source = legacyRoll("round(-2.5)+d6");
+    expect(() => fromLegacy(source, 1)).toThrow(/data.total/);
+
+    const warnings: string[] = [];
+    const result = fromLegacy(source, 1, {
+      strict: false,
+      onWarning: (warning) => warnings.push(warning.path),
+    });
+
+    expect(result.total).toBe(Number(source.total) + 1);
+    expect(warnings).toContain("data.total");
   });
 
   it("preserves historical average for non-linear expressions", () => {

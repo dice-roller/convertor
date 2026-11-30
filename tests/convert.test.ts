@@ -56,6 +56,47 @@ describe("convert", () => {
     expect(convert(data, 1)).toEqual(data);
   });
 
+  it("preserves nullable statistics across full encodings", () => {
+    const data = Roll.import({ notation: "10/d6", rolls: [[2]] }).export();
+    expect(data).toMatchObject({
+      minTotal: 1.67,
+      maxTotal: 10,
+      averageTotal: null,
+    });
+
+    expect(convert(data, 1)).toEqual(data);
+    const json = convert(data, 1, { encoding: "json" });
+    expect(JSON.parse(json)).toEqual(data);
+    const base64 = convert(json, 1, { encoding: "base64" });
+    expect(convert(base64, 1)).toEqual(data);
+  });
+
+  it("expands and compresses concise rolls with unavailable statistics", () => {
+    const source = { notation: "d6^2", rolls: [[3]] };
+    const full = convert(source, 1);
+    expect(full).toMatchObject({
+      total: 9,
+      minTotal: null,
+      maxTotal: null,
+      averageTotal: null,
+    });
+    expect(convert(full, 1, { format: "concise" })).toEqual(source);
+  });
+
+  it("preserves nullable statistics in histories", () => {
+    const roller = new Roller();
+    roller.import({ notation: "d6^2", rolls: [[3]] });
+    roller.import({ notation: "d6", rolls: [[3]] });
+    const history = roller.export();
+
+    expect(history.rolls[0]).toMatchObject({
+      minTotal: null,
+      maxTotal: null,
+      averageTotal: null,
+    });
+    expect(convert(history, 1)).toEqual(history);
+  });
+
   it("preserves the stored total of a full history", () => {
     const roller = new Roller();
     roller.import(current);

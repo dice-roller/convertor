@@ -29,14 +29,14 @@ function fail(path: string, message: string): never {
 
 function checkTotal(
   actual: LegacyNumber,
-  expected: number,
+  expected: number | null,
   path: string,
   context: ConversionContext,
 ): void {
-  if (actual === null && !Number.isFinite(expected)) {
+  if (actual === null && expected !== null && !Number.isFinite(expected)) {
     return;
   }
-  if (actual !== expected) {
+  if (expected === null || actual !== expected) {
     context.warn({
       code: "total-mismatch",
       path,
@@ -107,11 +107,11 @@ function convertFlags(
 function storedStatistic(
   value: LegacyNumber,
   path: string,
-  inferred?: () => number,
+  inferred?: () => number | null,
 ): number {
   if (value === null && inferred) {
     const candidate = inferred();
-    if (!Number.isFinite(candidate)) return candidate;
+    if (candidate !== null && !Number.isFinite(candidate)) return candidate;
   }
   if (value === null || !Number.isFinite(value)) {
     fail(path, "Cannot recover a non-finite legacy statistic from null");
@@ -623,6 +623,18 @@ function convertRoll(
   ) {
     // v5 and v6 can calculate different statistics for modifiers and maths.
     // Preserve the original finite statistics, without running modifiers again.
+    // A constant non-finite expression has the same value on every evaluation.
+    const constantNonFinite =
+      pools.length === 0 && !Number.isFinite(roll.total)
+        ? roll.total
+        : undefined;
+    const inferMin = () => constantNonFinite ?? roll.minTotal;
+    const inferMax = () => constantNonFinite ?? roll.maxTotal;
+    const inferAverage = () => {
+      const min = inferMin();
+      const max = inferMax();
+      return min === null || max === null ? null : (min + max) / 2;
+    };
     return Roll.import({
       type: "roll",
       version: 1,
@@ -634,7 +646,7 @@ function convertRoll(
         `${path}.minTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => roll.minTotal
+          ? inferMin
           : undefined,
       ),
       maxTotal: storedStatistic(
@@ -642,7 +654,7 @@ function convertRoll(
         `${path}.maxTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => roll.maxTotal
+          ? inferMax
           : undefined,
       ),
       averageTotal: storedStatistic(
@@ -650,7 +662,7 @@ function convertRoll(
         `${path}.averageTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => (roll.minTotal + roll.maxTotal) / 2
+          ? inferAverage
           : undefined,
       ),
     }).export();
