@@ -77,6 +77,48 @@ describe("concise output", () => {
     expect(Roll.import(output).total).toBe(original.total);
   });
 
+  it.each([
+    "4d6map($$value * 2)",
+    "4d6map($$value)",
+    "4d6map($$value + d8)",
+    "4d6map($$value + 2d8map($$value + $$index))",
+    "4d6map(($$value >= 4) ? ($$value + d8) : ($$value))kh2sd",
+    "4d6!2map($$value + $$index)kh2",
+    "{4d6}map($$value * 2)kh2",
+    "{2d6,3d8}map($$value + d10)kh1sd",
+    "{d6,d8}map($$value + {d4,d4}kh1)",
+  ])("preserves mapped expression trees in %s", (notation) => {
+    const original = new Roll(notation);
+    const full = original.export();
+    const concise = convert(full, 1, { format: "concise" });
+
+    expect(Roll.import(concise).result).toEqual(original.result);
+    expect(convert(concise, 1)).toEqual(full);
+
+    for (const encoding of ["json", "base64"] as const) {
+      const encoded = convert(full, 1, { format: "concise", encoding });
+      expect(Roll.import(encoded).result).toEqual(original.result);
+      expect(convert(encoded, 1)).toEqual(full);
+    }
+  });
+
+  it("retains map results without adding their nested pools to rolls", () => {
+    const original = new Roll("2d6map($$value + d8)");
+    const concise = convert(original.export(), 1, { format: "concise" });
+
+    expect(concise.rolls).toHaveLength(1);
+    expect(concise.rolls[0]).toHaveLength(2);
+    expect(concise.rolls[0]?.[0]).toHaveProperty("mapResult");
+  });
+
+  it("retains a map expression even if the mapped value is unchanged", () => {
+    const original = new Roll("d6map($$value)");
+    const concise = convert(original.export(), 1, { format: "concise" });
+
+    expect(concise.rolls[0]?.[0]).toHaveProperty("mapResult");
+    expect(Roll.import(concise).result).toEqual(original.result);
+  });
+
   it("converts genuine legacy exports directly to concise output in every encoding", () => {
     const json = new DiceRoll("{4d6+2d8}kh3").export() as string;
     const full = fromLegacy(json, 1);

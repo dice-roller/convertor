@@ -10,6 +10,20 @@ import type {
 import { UnsupportedFormatError } from "../errors.js";
 import { sameData, matchPermutation } from "./matching.js";
 
+// Map results are already evaluated trees, not additional entries in the
+// concise pool list. Reject trees that cannot survive JSON encoding.
+function mapOutcome(item: results.ScoredItem): Partial<results.ScoredItem> {
+  if (!item.mapResult) return {};
+
+  if (!sameData(item.mapResult, JSON.parse(JSON.stringify(item.mapResult)))) {
+    throw new UnsupportedFormatError(
+      "Concise output cannot represent non-finite map expression results",
+    );
+  }
+
+  return { mapResult: item.mapResult };
+}
+
 function dieOutcome(die: results.DieResult): ConciseDieResult {
   if (
     !Number.isFinite(die.value) ||
@@ -25,7 +39,8 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     die.initialValue === die.value &&
     die.calculationValue === die.value &&
     die.useInTotal &&
-    die.flags.length === 0
+    die.flags.length === 0 &&
+    !die.mapResult
   ) {
     return die.value;
   }
@@ -38,6 +53,7 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     }),
     ...(!die.useInTotal && { useInTotal: false }),
     ...(die.flags.length > 0 && { flags: die.flags }),
+    ...mapOutcome(die),
   };
 }
 
@@ -60,6 +76,7 @@ function memberScore(
     ...(scoreChanged && { calculationValue }),
     ...(!useInTotal && { useInTotal: false }),
     ...(flags.length > 0 && { flags }),
+    ...mapOutcome(member),
   };
 }
 
