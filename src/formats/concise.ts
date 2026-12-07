@@ -4,10 +4,25 @@ import type {
   ConciseGroupResult,
   ConciseRollData,
   EncodedRollData,
+  RollInputData,
   results,
 } from "@dice-roller/rpg-dice-roller";
 import { UnsupportedFormatError } from "../errors.js";
 import { sameData, matchPermutation } from "./matching.js";
+
+// Map results are already evaluated trees, not additional entries in the
+// concise pool list. Reject trees that cannot survive JSON encoding.
+function mapOutcome(item: results.ScoredItem): Partial<results.ScoredItem> {
+  if (!item.mapResult) return {};
+
+  if (!sameData(item.mapResult, JSON.parse(JSON.stringify(item.mapResult)))) {
+    throw new UnsupportedFormatError(
+      "Concise output cannot represent non-finite map expression results",
+    );
+  }
+
+  return { mapResult: item.mapResult };
+}
 
 function dieOutcome(die: results.DieResult): ConciseDieResult {
   if (
@@ -24,7 +39,8 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     die.initialValue === die.value &&
     die.calculationValue === die.value &&
     die.useInTotal &&
-    die.flags.length === 0
+    die.flags.length === 0 &&
+    !die.mapResult
   ) {
     return die.value;
   }
@@ -37,6 +53,7 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     }),
     ...(!die.useInTotal && { useInTotal: false }),
     ...(die.flags.length > 0 && { flags: die.flags }),
+    ...mapOutcome(die),
   };
 }
 
@@ -59,14 +76,18 @@ function memberScore(
     ...(scoreChanged && { calculationValue }),
     ...(!useInTotal && { useInTotal: false }),
     ...(flags.length > 0 && { flags }),
+    ...mapOutcome(member),
   };
 }
 
 /** Produce concise data in evaluator encounter order and verify it restores
  * the same result tree. Statistics are intentionally not part of this format.
  */
-export function toConcise(data: EncodedRollData): ConciseRollData {
-  const original = Roll.import(data);
+export function toConcise(
+  full: EncodedRollData,
+  data?: RollInputData,
+): ConciseRollData {
+  const original = Roll.import(full);
   const rolls: ConciseDieResult[][] = [];
   const groups: Record<number, ConciseGroupResult> = {};
   let groupIndex = 0;
@@ -140,14 +161,14 @@ export function toConcise(data: EncodedRollData): ConciseRollData {
 
   visit(original.result);
   const concise: ConciseRollData = {
-    notation: data.notation,
+    notation: full.notation,
     rolls,
     ...(Object.keys(groups).length > 0 && { groups }),
   };
 
   let reconstructed: Roll;
   try {
-    reconstructed = Roll.import(concise);
+    reconstructed = Roll.import(concise, { data });
   } catch (cause) {
     throw new UnsupportedFormatError(
       "The full roll cannot be reconstructed from concise data",

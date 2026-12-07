@@ -1,6 +1,6 @@
 {
   "name": "@dice-roller/convertor",
-  "version": "0.1.0",
+  "version": "1.0.0-beta.2",
   "description": "Convert exported RPG Dice Roller data between schema versions.",
   "author": "GreenImp Media <info@greenimp.co.uk> (https://greenimp.co.uk)",
   "license": "MIT",
@@ -22,7 +22,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/dice-roller/convertor.git"
+    "url": "git+https://github.com/dice-roller/convertor.git"
   },
   "bugs": {
     "url": "https://github.com/dice-roller/convertor/issues"
@@ -43,7 +43,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@dice-roller/rpg-dice-roller": "6.0.0-beta.8"
+    "@dice-roller/rpg-dice-roller": "6.0.0-beta.13"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

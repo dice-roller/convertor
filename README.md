@@ -1,3 +1,7 @@
+<p align="center">
+    <img src="https://assets.dice-roller.dev/logos/logo.svg" alt="RPG Dice Roller" width="200"/>
+</p>
+
 # RPG Dice Roller Convertor
 
 Convert exported [RPG Dice Roller](https://github.com/dice-roller/rpg-dice-roller) data between data schema versions without rolling the dice again.
@@ -109,7 +113,18 @@ Or convert a full v6 export to concise data:
 const concise = convert(v6RollData, 1, { format: "concise" });
 ```
 
-Concise data preserves notation, finished dice, scoring, flags and group order, but does not store historical minimum, maximum or average totals. Those statistics are calculated by v6 on import. Use full output to preserve them. The convertor checks that concise output reconstructs the same result tree and total; exports depending on unavailable caller data or custom dice factories may not be representable. A history cannot be exported in concise format; convert its individual rolls instead.
+For notation that uses variables, pass the original bindings as `data`. The
+convertor uses them to validate or reconstruct concise data. Supply the same
+bindings when importing the concise output.
+
+```js
+const data = { bonus: 3 };
+const original = new Roll("d20+$bonus", { data });
+const concise = convert(original.export(), 1, { format: "concise", data });
+const restored = Roll.import(concise, { data });
+```
+
+Concise data preserves notation, finished dice, scoring, flags and group order, but does not store historical minimum, maximum or average totals. Those statistics are calculated by v6 on import and may be `null` when unsupported. Use full output to preserve them. The convertor checks that concise output reconstructs the same result tree and total; exports depending on unavailable caller data or custom dice factories may not be representable. A history cannot be exported in concise format; convert its individual rolls instead.
 
 See the [Dice Roller documentation](https://dice-roller.github.io/documentation/) for the notation and import formats.
 
@@ -136,6 +151,7 @@ Best-effort mode also permits reconstructed totals to replace inconsistent store
 - Full output retains finished dice values, initial and calculation values, dropped dice, semantic modifier flags, ordering and historical statistics. Legacy rendered output strings are not stored in v6; use its presenters.
 - Compound explosions and rerolls retain the finished values recorded by v5; intermediate draws not stored in the legacy export cannot be recovered.
 - Legacy parameter expressions coerced to a different value by v5 (for example a fractional quantity or zero defaulting to one) are rejected rather than altering the notation.
+- Maths operations whose behaviour differs between v5 and v6 (such as rounding negative half values) can produce a total mismatch. Strict conversion rejects mismatches; best-effort conversion reports them.
 - Non-finite legacy totals serialised as `null` can only be recovered when the expression determines the value. Non-finite group member score overrides and unrecoverable statistics are rejected.
 - No random dice are drawn during conversion.
 
