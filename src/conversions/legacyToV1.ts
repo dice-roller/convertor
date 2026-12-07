@@ -27,16 +27,100 @@ function fail(path: string, message: string): never {
   throw new ConversionError(`${path}: ${message}`);
 }
 
+function escapeDescription(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function lineEnd(notation: string, start: number): number {
+  let end = start;
+
+  while (
+    end < notation.length &&
+    !["\n", "\r", "\u2028", "\u2029"].includes(notation[end]!)
+  ) {
+    end++;
+  }
+
+  return end;
+}
+
+/** Replace only legacy description delimiters, leaving description contents intact. */
+function migrateLegacyDescriptions(notation: string): string {
+  let converted = "";
+  let index = 0;
+
+  while (index < notation.length) {
+    if (notation[index] === '"') {
+      let end = index + 1;
+
+      while (end < notation.length) {
+        if (notation[end] === "\\") {
+          end += 2;
+        } else if (notation[end] === '"') {
+          end++;
+          break;
+        } else {
+          end++;
+        }
+      }
+
+      converted += notation.slice(index, end);
+      index = end;
+      continue;
+    }
+
+    if (notation.startsWith("/*", index)) {
+      const close = notation.indexOf("*/", index + 2);
+      const end = close === -1 ? notation.length : close + 2;
+      converted += notation.slice(index, end);
+      index = end;
+      continue;
+    }
+
+    if (notation.startsWith("//", index)) {
+      const end = lineEnd(notation, index + 2);
+      converted += notation.slice(index, end);
+      index = end;
+      continue;
+    }
+
+    if (notation[index] === "#") {
+      const end = lineEnd(notation, index + 1);
+      converted += `//${notation.slice(index + 1, end)}`;
+      index = end;
+      continue;
+    }
+
+    if (notation[index] === "[") {
+      const close = notation.indexOf("]", index + 1);
+
+      if (close === -1) {
+        converted += notation.slice(index);
+        break;
+      }
+
+      converted += `"${escapeDescription(notation.slice(index + 1, close))}"`;
+      index = close + 1;
+      continue;
+    }
+
+    converted += notation[index];
+    index++;
+  }
+
+  return converted;
+}
+
 function checkTotal(
   actual: LegacyNumber,
-  expected: number,
+  expected: number | null,
   path: string,
   context: ConversionContext,
 ): void {
-  if (actual === null && !Number.isFinite(expected)) {
+  if (actual === null && expected !== null && !Number.isFinite(expected)) {
     return;
   }
-  if (actual !== expected) {
+  if (expected === null || actual !== expected) {
     context.warn({
       code: "total-mismatch",
       path,
@@ -107,11 +191,11 @@ function convertFlags(
 function storedStatistic(
   value: LegacyNumber,
   path: string,
-  inferred?: () => number,
+  inferred?: () => number | null,
 ): number {
   if (value === null && inferred) {
     const candidate = inferred();
-    if (!Number.isFinite(candidate)) return candidate;
+    if (candidate !== null && !Number.isFinite(candidate)) return candidate;
   }
   if (value === null || !Number.isFinite(value)) {
     fail(path, "Cannot recover a non-finite legacy statistic from null");
@@ -581,10 +665,11 @@ function convertRoll(
   context: ConversionContext,
   path: string,
 ): EncodedRollData {
+  const notation = migrateLegacyDescriptions(data.notation);
   let node: ExpressionNode;
 
   try {
-    node = new Parser().parse(data.notation);
+    node = new Parser().parse(notation);
   } catch (cause) {
     throw new ConversionError(
       `${path}.notation: Cannot parse legacy notation`,
@@ -598,7 +683,7 @@ function convertRoll(
   let roll: Roll;
   try {
     roll = Roll.import({
-      notation: data.notation,
+      notation,
       rolls: pools.map((pool) => pool.values),
       ...(matcher.groups.length && {
         groups: Object.fromEntries(
@@ -623,6 +708,18 @@ function convertRoll(
   ) {
     // v5 and v6 can calculate different statistics for modifiers and maths.
     // Preserve the original finite statistics, without running modifiers again.
+    // A constant non-finite expression has the same value on every evaluation.
+    const constantNonFinite =
+      pools.length === 0 && !Number.isFinite(roll.total)
+        ? roll.total
+        : undefined;
+    const inferMin = () => constantNonFinite ?? roll.minTotal;
+    const inferMax = () => constantNonFinite ?? roll.maxTotal;
+    const inferAverage = () => {
+      const min = inferMin();
+      const max = inferMax();
+      return min === null || max === null ? null : (min + max) / 2;
+    };
     return Roll.import({
       type: "roll",
       version: 1,
@@ -634,7 +731,7 @@ function convertRoll(
         `${path}.minTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => roll.minTotal
+          ? inferMin
           : undefined,
       ),
       maxTotal: storedStatistic(
@@ -642,7 +739,7 @@ function convertRoll(
         `${path}.maxTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => roll.maxTotal
+          ? inferMax
           : undefined,
       ),
       averageTotal: storedStatistic(
@@ -650,7 +747,7 @@ function convertRoll(
         `${path}.averageTotal`,
         matcher.groups.length === 0 &&
           pools.every(({ node }) => node.modifiers.length === 0)
-          ? () => (roll.minTotal + roll.maxTotal) / 2
+          ? inferAverage
           : undefined,
       ),
     }).export();
