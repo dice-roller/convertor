@@ -13,7 +13,7 @@ describe("encodeOutput", () => {
   const current = {
     type: "roll",
     version: 1,
-    notation: legacy.notation,
+    notation: 'd6 "café, 日本語, 🎲, Ã©"',
     total: { $number: "Infinity" },
     minTotal: { $number: "-Infinity" },
     averageTotal: { $number: "NaN" },

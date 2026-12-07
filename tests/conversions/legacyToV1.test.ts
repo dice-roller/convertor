@@ -27,7 +27,7 @@ function poolOf(roll: LegacyRollData): LegacyRollResults {
 }
 
 describe("legacy to v1 basic pools", () => {
-  it.each(["d6", "4d20", "2d%", "4dF", "3dF.1", "3dF.2", "2d6 [café]"])(
+  it.each(["d6", "4d20", "2d%", "4dF", "3dF.1", "3dF.2"])(
     "preserves the finished dice and totals of %s",
     (notation) => {
       const source = legacyRoll(notation);
@@ -81,16 +81,16 @@ describe("legacy to v1 basic pools", () => {
 
   it("converts a history in its original order", () => {
     const roller = new DiceRoller();
-    roller.roll("d6", "2d8", "4dF");
+    roller.roll("d6 [stabbing]", "2d8# cold", "4dF /* fire */");
     const history = fromLegacy(roller.export() as string, 1);
     if (history.type !== "history") {
       throw new Error("Expected history");
     }
 
     expect(history.rolls.map((roll) => roll.notation)).toEqual([
-      "d6",
-      "2d8",
-      "4dF",
+      'd6 "stabbing"',
+      "2d8// cold",
+      "4dF /* fire */",
     ]);
     expect(history.total).toBe(roller.total);
     const restored = new Roller();
@@ -159,6 +159,95 @@ describe("legacy to v1 basic pools", () => {
     expect(() => fromLegacy(modified, 1, { strict: false })).toThrow(
       /outside its possible range/,
     );
+  });
+});
+
+describe("legacy description migration", () => {
+  it.each([
+    ["2d6 [Fire damage]", '2d6 "Fire damage"', "Fire damage", "block"],
+    ["2d6[Fire damage]", '2d6"Fire damage"', "Fire damage", "block"],
+    ["2d6 [ Fire damage ]", '2d6 " Fire damage "', "Fire damage", "block"],
+    ["2d6 #Fire damage", "2d6 //Fire damage", "Fire damage", "inline"],
+    ["2d6# Fire damage", "2d6// Fire damage", "Fire damage", "inline"],
+    ["2d6/* Fire damage */", "2d6/* Fire damage */", "Fire damage", "block"],
+    ["2d6// Fire damage", "2d6// Fire damage", "Fire damage", "inline"],
+    [
+      "2d6 #Fire damage\n+ 1d4[Ice]",
+      '2d6 //Fire damage\n+ 1d4"Ice"',
+      "Fire damage",
+      "inline",
+    ],
+    [
+      '2d6 [Keep [ and #, //, /* comment */ plus "fire" and \\ path]',
+      '2d6 "Keep [ and #, //, /* comment */ plus \\"fire\\" and \\\\ path"',
+      'Keep [ and #, //, /* comment */ plus "fire" and \\ path',
+      "block",
+    ],
+    ["2d6 [Fire\nand ice]", '2d6 "Fire\nand ice"', "Fire\nand ice", "block"],
+    [
+      "2d6 /* Keep # and [brackets] */",
+      "2d6 /* Keep # and [brackets] */",
+      "Keep # and [brackets]",
+      "block",
+    ],
+    [
+      '2d6 // Keep # and [brackets] and /* comment */ and "quotes"',
+      '2d6 // Keep # and [brackets] and /* comment */ and "quotes"',
+      'Keep # and [brackets] and /* comment */ and "quotes"',
+      "inline",
+    ],
+  ])(
+    "converts %s without rewriting its content",
+    (notation, expectedNotation, text, style) => {
+      const source = legacyRoll(notation);
+      const before = structuredClone(source);
+      const result = fromLegacy(source, 1);
+
+      if (result.type !== "roll") throw new Error("Expected roll");
+      expect(result.notation).toBe(expectedNotation);
+      expect(Roll.import(result).description).toEqual({ text, style });
+      expect(result.total).toBe(source.total);
+      expect(source).toEqual(before);
+    },
+  );
+
+  it("converts descriptions attached to a group and pool", () => {
+    const source = legacyRoll("{2d6+5} [Fire damage] + 3d8 [Ice damage]");
+    const before = structuredClone(source);
+    const result = fromLegacy(source, 1);
+
+    if (result.type !== "roll" || result.result.type !== "binary") {
+      throw new Error("Expected a binary roll result");
+    }
+
+    expect(result.notation).toBe('{2d6+5} "Fire damage" + 3d8 "Ice damage"');
+    expect(result.total).toBe(source.total);
+    expect(source).toEqual(before);
+  });
+
+  it.each(["d6 [unfinished", "d6 /* unfinished", 'd6 "unfinished'])(
+    "rejects an unterminated description in %s",
+    (notation) => {
+      const source = { ...legacyRoll("d6"), notation };
+
+      expect(() => fromLegacy(source, 1)).toThrow(
+        /data\.notation: Cannot parse legacy notation/,
+      );
+    },
+  );
+
+  it("does not rewrite delimiter-like text inside a quoted description", () => {
+    const notation =
+      '2d6 "Keep #, [] and /* comments */ with \\"quotes\\" and \\\\ slashes"';
+    const source = { ...legacyRoll("2d6"), notation };
+    const result = fromLegacy(source, 1);
+
+    if (result.type !== "roll") throw new Error("Expected roll");
+    expect(result.notation).toBe(notation);
+    expect(Roll.import(result).description).toEqual({
+      text: 'Keep #, [] and /* comments */ with "quotes" and \\ slashes',
+      style: "block",
+    });
   });
 });
 

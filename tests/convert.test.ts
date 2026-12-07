@@ -18,7 +18,7 @@ import type {
   SupportedDataVersion,
 } from "../src/index.js";
 
-const concise = { notation: "2d6 [café 🎲]", rolls: [[2, 5]] };
+const concise = { notation: '2d6 "café 🎲"', rolls: [[2, 5]] };
 const current = Roll.import(concise).export();
 const legacy = JSON.parse(new DiceRoll("2d6").export() as string) as object;
 

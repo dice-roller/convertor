@@ -58,7 +58,6 @@ describe("legacy mathematical expressions", () => {
     "max(d6,min(d8,d10+2))",
     "((2d6+3)*4)-d8",
     "4d6kh3 + 2d8sd",
-    "2d6 [attack]+d8 [damage]",
     "2+3*4",
     "0",
     "-2",
@@ -96,6 +95,17 @@ describe("legacy mathematical expressions", () => {
       ),
     );
     expect(restored.export()).toEqual(data);
+    expect(source).toEqual(before);
+  });
+
+  it("converts descriptions attached to expression pools", () => {
+    const source = legacyRoll("2d6 [attack]+d8 [damage]");
+    const before = structuredClone(source);
+    const data = fromLegacy(source, 1);
+
+    if (data.type !== "roll") throw new Error("Expected roll");
+    expect(data.notation).toBe('2d6 "attack"+d8 "damage"');
+    expect(data.total).toBe(source.total);
     expect(source).toEqual(before);
   });
 
