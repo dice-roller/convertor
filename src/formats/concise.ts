@@ -24,6 +24,23 @@ function mapOutcome(item: results.ScoredItem): Partial<results.ScoredItem> {
   return { mapResult: item.mapResult };
 }
 
+function matchingOutcome(
+  item: results.ScoredItem,
+): Pick<results.ScoredItem, "matchingSets"> {
+  const { matchingSets } = item;
+  if (!matchingSets?.length) {
+    return {};
+  }
+
+  if (matchingSets.some(({ value }) => !Number.isFinite(value))) {
+    throw new UnsupportedFormatError(
+      "Concise output requires finite matching set values",
+    );
+  }
+
+  return { matchingSets };
+}
+
 function dieOutcome(die: results.DieResult): ConciseDieResult {
   if (
     !Number.isFinite(die.value) ||
@@ -40,7 +57,8 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     die.calculationValue === die.value &&
     die.useInTotal &&
     die.flags.length === 0 &&
-    !die.mapResult
+    !die.mapResult &&
+    !die.matchingSets?.length
   ) {
     return die.value;
   }
@@ -54,6 +72,7 @@ function dieOutcome(die: results.DieResult): ConciseDieResult {
     ...(!die.useInTotal && { useInTotal: false }),
     ...(die.flags.length > 0 && { flags: die.flags }),
     ...mapOutcome(die),
+    ...matchingOutcome(die),
   };
 }
 
@@ -77,6 +96,7 @@ function memberScore(
     ...(!useInTotal && { useInTotal: false }),
     ...(flags.length > 0 && { flags }),
     ...mapOutcome(member),
+    ...matchingOutcome(member),
   };
 }
 
