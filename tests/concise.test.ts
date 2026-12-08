@@ -29,6 +29,107 @@ describe("concise output", () => {
     expect(Roll.import(concise).result).toEqual(original.result);
   });
 
+  it("round-trips matching dice and their scores in every concise encoding", () => {
+    const faces = [2, 7, 10, 10];
+    const original = new Roll("4d10>=6=10:2#2", {
+      drawDie: {
+        drawMode: "sync",
+        callback: () => {
+          const face = faces.shift();
+          if (face === undefined) {
+            throw new Error("Unexpected extra die draw");
+          }
+          return face;
+        },
+      },
+    });
+    const full = original.export();
+    const concise = convert(full, 1, { format: "concise" });
+    const matched = {
+      value: 10,
+      calculationValue: 2,
+      flags: ["target-success"],
+      matchingSets: [
+        { modifierIndex: 0, ruleIndex: 1, setIndex: 0, value: 10 },
+      ],
+    };
+
+    expect(original.total).toBe(5);
+    expect(concise.rolls).toEqual([
+      [
+        { value: 2, calculationValue: 0 },
+        { value: 7, calculationValue: 1, flags: ["target-success"] },
+        matched,
+        matched,
+      ],
+    ]);
+    expect(convert(concise, 1)).toEqual(full);
+
+    for (const encoding of ["json", "base64"] as const) {
+      const encoded = convert(full, 1, { format: "concise", encoding });
+      expect(convert(encoded, 1)).toEqual(full);
+    }
+  });
+
+  it("records matching memberships by source index for sorted group members", () => {
+    const original = new Roll("{10, 7, 5+5, 2}>=6=10:2#2sa");
+    const full = original.export();
+    const concise = convert(full, 1, { format: "concise" });
+    const matched = {
+      calculationValue: 2,
+      flags: ["target-success"],
+      matchingSets: [
+        { modifierIndex: 0, ruleIndex: 1, setIndex: 0, value: 10 },
+      ],
+    };
+
+    expect(concise.groups).toEqual({
+      0: {
+        order: [3, 1, 0, 2],
+        members: {
+          0: matched,
+          1: { calculationValue: 1, flags: ["target-success"] },
+          2: matched,
+          3: { calculationValue: 0 },
+        },
+      },
+    });
+    expect(convert(concise, 1)).toEqual(full);
+  });
+
+  it("retains multiple memberships even without other die or group score overrides", () => {
+    const matchingSets = [
+      { modifierIndex: 1, setIndex: 2, ruleIndex: 0, value: 8 },
+      { modifierIndex: 0, setIndex: 3, value: 6 },
+    ];
+    const concise: ConciseRollData = {
+      notation: "{d6min2=6#2, 1}kh2>=1#2",
+      rolls: [[{ value: 6, matchingSets }]],
+      groups: { 0: { members: { 0: { matchingSets } } } },
+    };
+
+    const full = convert(concise, 1);
+
+    expect(convert(full, 1, { format: "concise" })).toEqual(concise);
+  });
+
+  it("preserves non-finite matching values in full format and rejects concise output", () => {
+    const full = new Roll("{1/0, 1/0}>=1#2").export();
+
+    expect(full.result).toMatchObject({
+      members: [
+        { matchingSets: [{ value: { $number: "Infinity" } }] },
+        { matchingSets: [{ value: { $number: "Infinity" } }] },
+      ],
+    });
+    expect(convert(full, 1)).toEqual(full);
+    expect(() => convert(full, 1, { format: "concise" })).toThrow(
+      new UnsupportedFormatError(
+        "Concise output requires finite matching set values",
+      ),
+    );
+  });
+
   it.each<ConciseRollData>([
     { notation: "2d6+max(d8,d10)", rolls: [[2, 4], [5], [8]] },
     { notation: "d(d6)", rolls: [[3], [6]] },

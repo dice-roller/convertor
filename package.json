@@ -43,7 +43,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@dice-roller/rpg-dice-roller": "6.0.0-beta.13"
+    "@dice-roller/rpg-dice-roller": "6.0.0-beta.14"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
