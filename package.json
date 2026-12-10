@@ -1,6 +1,6 @@
 {
   "name": "@dice-roller/convertor",
-  "version": "1.0.0-beta.4",
+  "version": "1.0.0-beta.5",
   "description": "Convert exported RPG Dice Roller data between schema versions.",
   "author": "GreenImp Media <info@greenimp.co.uk> (https://greenimp.co.uk)",
   "license": "MIT",
