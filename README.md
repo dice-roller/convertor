@@ -124,7 +124,7 @@ const concise = convert(original.export(), 1, { format: "concise", data });
 const restored = Roll.import(concise, { data });
 ```
 
-Concise data preserves notation, finished dice, scoring, flags and group order, but does not store historical minimum, maximum or average totals. Those statistics are calculated by v6 on import and may be `null` when unsupported. Use full output to preserve them. The convertor checks that concise output reconstructs the same result tree and total; exports depending on unavailable caller data or custom dice factories may not be representable. A history cannot be exported in concise format; convert its individual rolls instead.
+Concise data preserves notation, finished dice, scoring, flags, matching set memberships (including Target, Critical Success and Critical Failure) and group order, but does not store historical minimum, maximum or average totals. Those statistics are calculated by v6 on import and may be `null` when unsupported. Use full output to preserve them. The convertor checks that concise output reconstructs the same result tree and total; exports depending on unavailable caller data or custom dice factories may not be representable. A history cannot be exported in concise format; convert its individual rolls instead.
 
 See the [Dice Roller documentation](https://dice-roller.github.io/documentation/) for the notation and import formats.
 

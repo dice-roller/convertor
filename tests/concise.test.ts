@@ -1,7 +1,12 @@
-import { Roll, Roller } from "@dice-roller/rpg-dice-roller";
+import { EXPORT_FORMATS, Roll, Roller } from "@dice-roller/rpg-dice-roller";
 import type { ConciseRollData } from "@dice-roller/rpg-dice-roller";
 import { DiceRoll, DiceRoller } from "rpg-dice-roller-v5";
-import { convert, fromLegacy, UnsupportedFormatError } from "../src/index.js";
+import {
+  convert,
+  fromLegacy,
+  InvalidInputError,
+  UnsupportedFormatError,
+} from "../src/index.js";
 
 describe("concise output", () => {
   it("uses numbers for ordinary dice and only necessary overrides for modified dice", () => {
@@ -69,6 +74,83 @@ describe("concise output", () => {
       const encoded = convert(full, 1, { format: "concise", encoding });
       expect(convert(encoded, 1)).toEqual(full);
     }
+  });
+
+  it("round-trips matching critical flags alongside target memberships", () => {
+    const notation = "8d10>=6=10:2#2cs=10#2cf<=7#2sd";
+    const faces = [10, 7, 10, 2, 10, 7, 10, 3];
+    const roller = new Roller({
+      drawDie: {
+        drawMode: "sync",
+        callback: () => {
+          const face = faces.shift();
+          if (face === undefined) {
+            throw new Error("Unexpected extra die draw");
+          }
+          return face;
+        },
+      },
+    });
+    const original = roller.roll(notation);
+    const full = original.export();
+    const history = roller.export();
+
+    const criticalSuccess = (setIndex: number) => ({
+      value: 10,
+      calculationValue: 2,
+      flags: ["target-success", "critical-success"],
+      matchingSets: [
+        { modifierIndex: 0, ruleIndex: 1, setIndex, value: 10 },
+        { modifierIndex: 1, setIndex, value: 10 },
+      ],
+    });
+    const criticalFailure = {
+      value: 7,
+      calculationValue: 1,
+      flags: ["target-success", "critical-failure"],
+      matchingSets: [{ modifierIndex: 2, setIndex: 0, value: 7 }],
+    };
+
+    expect(original.total).toBe(10);
+    expect(convert(full, 1, { format: "concise" })).toEqual({
+      notation,
+      rolls: [
+        [
+          criticalSuccess(0),
+          criticalSuccess(0),
+          criticalSuccess(1),
+          criticalSuccess(1),
+          criticalFailure,
+          criticalFailure,
+          { value: 3, calculationValue: 0 },
+          { value: 2, calculationValue: 0 },
+        ],
+      ],
+    });
+
+    for (const format of EXPORT_FORMATS) {
+      expect(convert(roller.export(format), 1)).toEqual(history);
+      const concise = convert(original.export(format), 1, {
+        format: "concise",
+        encoding: format,
+      });
+      expect(convert(concise, 1)).toEqual(full);
+    }
+  });
+
+  it.each(["cs", "cf"])("validates imported %s matching set sizes", (token) => {
+    const full = new Roll(`2d{6}${token}#2`).export();
+    if (full.result.node.type !== "pool") {
+      throw new Error("Expected a pool");
+    }
+    const [modifier] = full.result.node.modifiers;
+    if (!modifier) throw new Error("Expected a critical modifier");
+    Object.assign(modifier, { matchSize: 1 });
+
+    expect(() => convert(full, 1)).toThrow(InvalidInputError);
+    expect(() =>
+      convert({ notation: `2d{6}${token}#1`, rolls: [[6, 6]] }, 1),
+    ).toThrow(InvalidInputError);
   });
 
   it("records matching memberships by source index for sorted group members", () => {
