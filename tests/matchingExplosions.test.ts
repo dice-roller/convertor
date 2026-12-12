@@ -1,20 +1,7 @@
 import { jest } from "@jest/globals";
-import { EXPORT_FORMATS, Roll, Roller } from "@dice-roller/rpg-dice-roller";
+import { EXPORT_FORMATS, Roll } from "@dice-roller/rpg-dice-roller";
 import { convert, InvalidInputError } from "../src/index.js";
-
-function rollerWithFaces(faces: readonly number[]): Roller {
-  const draws = faces.values();
-  return new Roller({
-    drawDie: {
-      drawMode: "sync",
-      callback: () => {
-        const next = draws.next();
-        if (next.done) throw new Error("Unexpected extra die draw");
-        return next.value;
-      },
-    },
-  });
-}
+import { rollerWithFaces } from "./rollerWithFaces.js";
 
 describe("matching explosion conversions", () => {
   it.each([
